@@ -1,0 +1,143 @@
+version: "3"
+
+services:
+  # Hadoop
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    hostname: namenode
+    networks:
+      - hadoop
+    restart: always
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    environment:
+      - CLUSTER_NAME=test
+    env_file:
+      - ./hadoop.env
+    volumes:
+      - ./data:/input_data
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    hostname: datanode
+    networks:
+      - hadoop
+    restart: always
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000
+    env_file:
+      - ./hadoop.env
+    ports:
+      - "9866:9866"
+      - "9864:9864"
+    depends_on:
+      - namenode
+
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode2
+    hostname: datanode2
+    networks:
+      - hadoop
+    restart: always
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000
+    env_file:
+      - ./hadoop.env
+    ports:
+      - "9867:9866"
+      - "9865:9864"
+    depends_on:
+      - namenode
+
+  datanode3:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode3
+    hostname: datanode3
+    networks:
+      - hadoop
+    restart: always
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000
+    env_file:
+      - ./hadoop.env
+    ports:
+      - "9868:9866"
+      - "9871:9864"
+    depends_on:
+      - namenode
+
+  spark-master:
+    image: apache/spark:3.5.3
+    container_name: spark-master
+    user: root
+    environment:
+      - SPARK_MASTER_HOST=spark-master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    volumes:
+      - ./scripts:/opt/spark/scripts
+      - shared_data:/opt/spark/shared_data
+    networks:
+      - hadoop
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+
+  spark-worker:
+    image: apache/spark:3.5.3
+    container_name: spark-worker
+    user: root
+    depends_on:
+      - spark-master
+    environment:
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_MEMORY=2G
+    volumes:
+      - ./scripts:/opt/spark/scripts
+      - shared_data:/opt/spark/shared_data
+    networks:
+      - hadoop
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+
+  # Redis Vector DB
+  redis:
+    image: redis/redis-stack-server:latest
+    container_name: redis-vector-db
+    ports:
+      - "6379:6379"
+      - "8001:8001"
+    volumes:
+      - redis_data:/data
+    networks:
+      - hadoop
+
+  # RAG Ingestion App
+  rag-app:
+    build: 
+      context: .
+      dockerfile: Dockerfile.rag
+    ports:
+      - "7860:7860"
+    container_name: rag-app
+    depends_on:
+      - redis
+      - spark-master
+    environment:
+      - REDIS_HOST=redis
+    volumes:
+      - ./scripts:/app/scripts
+      - shared_data:/app/shared_data
+    networks:
+      - hadoop
+    command: tail -f /dev/null
+
+volumes:
+  redis_data:
+  shared_data:
+
+networks:
+  hadoop:
+    driver: bridge

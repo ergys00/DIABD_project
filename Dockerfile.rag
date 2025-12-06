@@ -1,0 +1,8 @@
+FROM python:3.12.1-slim
+
+WORKDIR /app
+RUN apt-get update && apt-get install -y git build-essential
+RUN pip install pandas redis sentence-transformers langchain langchain-huggingface pyarrow fastparquet
+RUN pip install gradio
+
+CMD ["python", "/app/scripts/rag.py"]
